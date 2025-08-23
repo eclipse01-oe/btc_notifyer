@@ -10,11 +10,30 @@ const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 
-const root = process.cwd();
+const workingDir = process.cwd();
+const root = path.dirname(workingDir)
+
 const oldDirs = ["app", "components", "hooks", "constants", "scripts"];
 const exampleDir = "app-example";
-const newAppDir = "app";
+const newAppDir = "app"; // Fixed: should be lowercase 'app'
 const exampleDirPath = path.join(root, exampleDir);
+
+// Helper function to copy directory recursively
+const copyDir = async (src, dest) => {
+  await fs.promises.mkdir(dest, { recursive: true });
+  const entries = await fs.promises.readdir(src, { withFileTypes: true });
+  
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    
+    if (entry.isDirectory()) {
+      await copyDir(srcPath, destPath);
+    } else {
+      await fs.promises.copyFile(srcPath, destPath);
+    }
+  }
+};
 
 const indexContent = `import { Text, View } from "react-native";
 
@@ -59,8 +78,21 @@ const moveDirectories = async (userInput) => {
       if (fs.existsSync(oldDirPath)) {
         if (userInput === "y") {
           const newDirPath = path.join(root, exampleDir, dir);
-          await fs.promises.rename(oldDirPath, newDirPath);
-          console.log(`➡️ /${dir} moved to /${exampleDir}/${dir}.`);
+          try {
+            // Try rename first (faster)
+            await fs.promises.rename(oldDirPath, newDirPath);
+            console.log(`➡️ /${dir} moved to /${exampleDir}/${dir}.`);
+          } catch (renameError) {
+            if (renameError.code === 'EPERM' || renameError.code === 'EBUSY') {
+              // If rename fails due to permissions, use copy-then-delete
+              console.log(`⚠️ Cannot rename /${dir} directly, copying instead...`);
+              await copyDir(oldDirPath, newDirPath);
+              await fs.promises.rm(oldDirPath, { recursive: true, force: true });
+              console.log(`➡️ /${dir} copied to /${exampleDir}/${dir} and original deleted.`);
+            } else {
+              throw renameError;
+            }
+          }
         } else {
           await fs.promises.rm(oldDirPath, { recursive: true, force: true });
           console.log(`❌ /${dir} deleted.`);
@@ -73,21 +105,21 @@ const moveDirectories = async (userInput) => {
     // Create new /app directory
     const newAppDirPath = path.join(root, newAppDir);
     await fs.promises.mkdir(newAppDirPath, { recursive: true });
-    console.log("\n📁 New /app directory created.");
+    console.log(`\n📁 New /${newAppDir} directory created.`);
 
     // Create index.tsx
     const indexPath = path.join(newAppDirPath, "index.tsx");
     await fs.promises.writeFile(indexPath, indexContent);
-    console.log("📄 app/index.tsx created.");
+    console.log(`📄 ${newAppDir}/index.tsx created.`);
 
     // Create _layout.tsx
     const layoutPath = path.join(newAppDirPath, "_layout.tsx");
     await fs.promises.writeFile(layoutPath, layoutContent);
-    console.log("📄 app/_layout.tsx created.");
+    console.log(`📄 ${newAppDir}/_layout.tsx created.`);
 
     console.log("\n✅ Project reset complete. Next steps:");
     console.log(
-      `1. Run \`npx expo start\` to start a development server.\n2. Edit app/index.tsx to edit the main screen.${
+      `1. Run \`npx expo start\` to start a development server.\n2. Edit ${newAppDir}/index.tsx to edit the main screen.${
         userInput === "y"
           ? `\n3. Delete the /${exampleDir} directory when you're done referencing it.`
           : ""
@@ -95,6 +127,7 @@ const moveDirectories = async (userInput) => {
     );
   } catch (error) {
     console.error(`❌ Error during script execution: ${error.message}`);
+    console.error("💡 Try closing VS Code and any other applications that might have files open in the project directory, then run the script again.");
   }
 };
 
@@ -110,3 +143,4 @@ rl.question(
     }
   }
 );
+
