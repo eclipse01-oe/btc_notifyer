@@ -43,7 +43,7 @@ const onboardingStyle = StyleSheet.create({
     backgroundColor: '#f9f9f9',
   },
   button: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#007bffff',
     borderRadius: 8,
     padding: 16,
     alignItems: 'center',

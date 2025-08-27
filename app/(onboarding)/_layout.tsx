@@ -1,7 +1,14 @@
-import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { Redirect, Stack } from 'expo-router'
+import { useAuth } from '@clerk/clerk-expo'
+
+
 
 export default function Onboarding() {
+  const { isSignedIn } = useAuth()
+    if (isSignedIn) {
+    return <Redirect href={'../(drawer)/(tabs)/home'} />
+  }
   return (
 
     <>
